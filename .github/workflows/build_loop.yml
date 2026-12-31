@@ -280,6 +280,44 @@ jobs:
 
           # the final customization listed above CANNOT have a continuation character
           # more customizations can be pasted after this line
+          # --- Custom MinimedKit alert texts (reservoir + pump battery) ---
+          # Stops the build with an error if MinimedKit's code changed and the texts can't be found.
+          python3 -I - MinimedKit/MinimedKit/PumpManager/MinimedPumpManager.swift <<'PY'
+          import sys
+
+          path = sys.argv[1]
+          src = open(path, encoding="utf-8").read()
+
+          def swap(old, new):
+              global src
+              if src.count(old) != 1:
+                  sys.exit("PATCH FAILED: expected exactly one match for: " + old)
+              src = src.replace(old, new)
+
+          # 1) Low-insulin alerts: report the fixed threshold (30/20/10), not the raw reading
+          swap("self.pumpReservoirLowAlertForAmount(newValue.unitVolume, andTimeRemaining: nil)",
+               "self.pumpReservoirLowAlertForAmount(threshold, andTimeRemaining: nil)")
+
+          # 2) Low-insulin title: yellow at 30/20, orange at 10
+          swap('let title = LocalizedString("Pump Reservoir Low", comment: "The notification title for a low pump reservoir")',
+               'let title = units <= 10 ? "\U0001F7E0 insulin low" : "\U0001F7E1 insulin low"')
+
+          # 3) Empty-reservoir alert
+          swap('let title = LocalizedString("Pump Reservoir Empty", comment: "The notification title for an empty pump reservoir")',
+               'let title = "\U0001F534NO  insulin"')
+          swap('let body = LocalizedString("Change the pump reservoir now", comment: "The notification alert describing an empty pump reservoir")',
+               'let body = "0 U left"')
+
+          # 4) Pump battery alert
+          swap('let title = LocalizedString("Pump Battery Low", comment: "The notification title for a low pump battery")',
+               'let title = "\U0001FAAB Pump Battery Low"')
+          swap('let body = LocalizedString("Change the pump battery immediately", comment: "The notification alert describing a low pump battery")',
+               'let body = "\U0001FAAB battery 0%"')
+
+          open(path, "w", encoding="utf-8").write(src)
+          print("MinimedKit alert patch applied")
+          PY
+
           
       # Patch Fastlane Match to not print tables
       - name: Patch Match Tables
